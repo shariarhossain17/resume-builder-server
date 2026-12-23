@@ -8,7 +8,10 @@ const PORT = process.env.PORT || 8800;
 
 const io = new Server(server, {
   cors: {
-    origin: "https://resume-builder-f6311.web.app",
+    origin: [
+      "https://resume-builder-f6311.web.app",
+      "https://resume-builder-client-theta.vercel.app",
+    ],
     methods: ["GET", "POST"],
   },
 });
