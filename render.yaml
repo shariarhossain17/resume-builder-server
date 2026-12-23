@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: resume-builder-server
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: RESUME_BUILDER
+        sync: false
+      - key: RESUME_BUILDER_PASS
+        sync: false
+      - key: PAYMENT_API_KEY
+        sync: false
+      - key: JWT_TOKEN
+        generateValue: true
+
+  - type: web
+    name: resume-builder-socket
+    runtime: node
+    plan: free
+    rootDir: Socket
+    buildCommand: npm ci
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "24"

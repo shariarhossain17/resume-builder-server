@@ -1,3 +1,8 @@
+// Newer Node versions removed SlowBuffer, but jsonwebtoken's dependency
+// buffer-equal-constant-time still needs it. Must run before jsonwebtoken loads.
+const buffer = require("buffer");
+if (!buffer.SlowBuffer) buffer.SlowBuffer = buffer.Buffer;
+
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
@@ -6,6 +11,7 @@ const jwt = require("jsonwebtoken");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 const stripe = require("stripe")(process.env.PAYMENT_API_KEY);
 const socket = require("socket.io");
+const verifyFirebaseUser = require("./verifyFirebaseUser");
 
 // password database:
 const app = express();
@@ -14,7 +20,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const uri = `mongodb+srv://${process.env.RESUME_BUILDER}:${process.env.RESUME_BUILDER_PASS}@cluster0.ozvnhci.mongodb.net/?retryWrites=true&w=majority`;
+const uri = `mongodb+srv://${process.env.RESUME_BUILDER}:${process.env.RESUME_BUILDER_PASS}@cluster0.iejymue.mongodb.net/?retryWrites=true&w=majority`;
 const client = new MongoClient(uri, {
   useNewUrlParser: true,
   useUnifiedTopology: true,
@@ -211,7 +217,7 @@ async function run() {
       };
       const result = await resumeBuilderServiceBooking.updateOne(
         filter,
-        updatedDoc
+        updatedDoc,
       );
       res.send(result);
     });
@@ -244,7 +250,7 @@ async function run() {
       };
       const result = await resumeBuilderUsersCollection.updateOne(
         filter,
-        updatedDoc
+        updatedDoc,
       );
       res.send(result);
     });
@@ -259,7 +265,7 @@ async function run() {
 
       const result = await resumeBuilderUsersCollection.updateOne(
         filter,
-        updatedDoc
+        updatedDoc,
       );
       res.send(result);
     });
@@ -358,10 +364,10 @@ async function run() {
         };
         const result = await resumeBuilderUsersCollection.updateOne(
           filter,
-          updatedDoc
+          updatedDoc,
         );
         res.send(result);
-      }
+      },
     );
     // all admin
     app.get("/admin", verifyJwt, verifyAdmin, async (req, res) => {
@@ -391,7 +397,7 @@ async function run() {
       };
       const result = await resumeBuilderUsersCollection.updateOne(
         query,
-        updatedDoc
+        updatedDoc,
       );
       res.send(result);
     });
@@ -419,10 +425,10 @@ async function run() {
         };
         const result = await resumeBuilderUsersCollection.updateOne(
           filter,
-          updatedDoc
+          updatedDoc,
         );
         res.send(result);
-      }
+      },
     );
 
     // get all expert
@@ -448,10 +454,10 @@ async function run() {
         };
         const result = await resumeBuilderUsersCollection.updateOne(
           query,
-          updatedDoc
+          updatedDoc,
         );
         res.send(result);
-      }
+      },
     );
 
     // get all user
@@ -520,9 +526,11 @@ async function run() {
     });
 
     //  users store on mongoDB
-    app.put("/users/:email", async (req, res) => {
+    app.put("/users/:email", verifyFirebaseUser, async (req, res) => {
       const email = req.params.email;
-      const user = req.body;
+      // only these fields, so nobody can give themselves a role
+      const user = { email };
+      if (typeof req.body.name === "string") user.name = req.body.name;
       const filter = { email: email };
       const option = { upsert: true };
       const updatedDoc = {
@@ -531,7 +539,7 @@ async function run() {
       const result = await resumeBuilderUsersCollection.updateOne(
         filter,
         updatedDoc,
-        option
+        option,
       );
       const token = jwt.sign({ email: email }, process.env.JWT_TOKEN);
 
@@ -552,7 +560,7 @@ async function run() {
       const result = await coverLetterInfoCollection.updateOne(
         filter,
         updateDoc,
-        options
+        options,
       );
       res.send(result);
     });
@@ -590,7 +598,7 @@ async function run() {
       const result = await quizMarksCollection.updateOne(
         filter,
         updateDoc,
-        options
+        options,
       );
       res.send(result);
     });
