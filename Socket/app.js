@@ -5,6 +5,8 @@ const { Server } = require("socket.io");
 const server = http.createServer(app);
 const cors = require("cors");
 const PORT = process.env.PORT || 8800;
+const API_URL =
+  process.env.API_URL || "https://resume-builder-server-zw6x.onrender.com";
 
 const io = new Server(server, {
   cors: {
@@ -18,38 +20,72 @@ const io = new Server(server, {
 
 app.use(cors());
 
-let activeUsers = [];
+const apiGet = async (path, token) => {
+  const response = await fetch(`${API_URL}${path}`, {
+    headers: { authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error(`API returned ${response.status}`);
+  return response.json();
+};
+
+// Only logged-in users can connect. The API tells us who the token belongs to.
+io.use(async (socket, next) => {
+  try {
+    const { token } = socket.handshake.auth;
+    if (!token) throw new Error("no token");
+    const user = await apiGet("/me", token);
+    socket.data.userId = user._id;
+    socket.data.chats = [];
+    next();
+  } catch (error) {
+    next(new Error("unauthorized"));
+  }
+});
+
+const sendOnlineUsers = () => {
+  const ids = [...io.sockets.sockets.values()].map((s) => s.data.userId);
+  io.emit(
+    "get-users",
+    [...new Set(ids)].map((userId) => ({ userId })),
+  );
+};
+
+// Finds a chat the user belongs to, reloading their chats if it is a new one
+const findChat = async (socket, chatId) => {
+  const { userId } = socket.data;
+  const find = () => socket.data.chats.find((chat) => chat._id === chatId);
+  if (!find()) {
+    socket.data.chats = await apiGet(
+      `/admin/chat/${userId}`,
+      socket.handshake.auth.token,
+    );
+  }
+  return find();
+};
 
 io.on("connection", (socket) => {
-  // add new User
-  socket.on("new-user-add", (newUserId) => {
-    // if user is not added previously
-    if (!activeUsers.some((user) => user.userId === newUserId)) {
-      activeUsers.push({ userId: newUserId, socketId: socket.id });
-      console.log("New User Connected", activeUsers);
-    }
-    // send all active users to new user
-    io.emit("get-users", activeUsers);
-  });
+  const { userId } = socket.data;
+  // every tab the user has open joins the same room
+  socket.join(userId);
+  sendOnlineUsers();
 
-  socket.on("disconnect", () => {
-    // remove user from active users
-    activeUsers = activeUsers.filter((user) => user.socketId !== socket.id);
-    console.log("User Disconnected", activeUsers);
-    // send all active users to all users
-    io.emit("get-users", activeUsers);
-  });
+  socket.on("disconnect", sendOnlineUsers);
 
-  // send message to a specific user
-  socket.on("send-message", (data) => {
-    const { receiverId } = data;
-    const user = activeUsers.find((user) => user.userId === receiverId);
-    // console.log("Sending from socket to :", receiverId)
-    // console.log("Data: ", data)
-    if (user) {
-      console.log("outsise", data);
-      socket.broadcast.emit("recived-message", data);
-      // socket.to(user.socketId).emit("recieve-message", data);
+  // send message to the other members of the chat only
+  socket.on("send-message", async (data) => {
+    try {
+      const chat = await findChat(socket, data?.chatId);
+      if (!chat) return;
+      const receivers = chat.members.filter((id) => id !== userId);
+      if (receivers.length === 0) return;
+      io.to(receivers).emit("recived-message", {
+        chatId: chat._id,
+        senderId: userId,
+        text: data.text,
+      });
+    } catch (error) {
+      console.error("Could not deliver message:", error.message);
     }
   });
 });

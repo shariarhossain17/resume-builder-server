@@ -26,5 +26,7 @@ services:
     buildCommand: npm ci
     startCommand: npm start
     envVars:
+      - key: API_URL
+        value: https://resume-builder-server-zw6x.onrender.com
       - key: NODE_VERSION
         value: "24"

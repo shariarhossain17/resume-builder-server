@@ -46,9 +46,10 @@ PAYMENT_API_KEY=your_stripe_secret_key
 | `JWT_TOKEN` | Yes | Secret used to sign login tokens |
 | `PAYMENT_API_KEY` | Yes | Stripe secret key |
 | `FIREBASE_PROJECT_ID` | No | Firebase project used by the client. Defaults to `resume-builder-f6311` |
+| `API_URL` | No | Socket only. API used to check logins. Defaults to the live API |
 | `PORT` | No | Defaults to `5000` for the API and `8800` for the socket |
 
-To use your own cluster, change the hostname in `uri` in `index.js`, and allow your IP address under **Network Access** in Atlas.
+To use your own cluster, change the hostname in `uri` in `src/config/db.js`, and allow your IP address under **Network Access** in Atlas.
 
 ### 3. Run
 
@@ -61,7 +62,24 @@ npm start --prefix Socket  # Socket on http://localhost:8800
 
 The API is ready when it prints `db-connect`. Use `npm run start-dev` to restart on file changes.
 
-To test chat locally, add `http://localhost:3000` to `origin` in `Socket/app.js`.
+To test chat locally, add `http://localhost:3000` to `origin` in `Socket/app.js`, and start the socket with `API_URL=http://localhost:5000`.
+
+## Project structure
+
+```text
+├── index.js           Connects to the database and starts the API
+├── src/
+│   ├── app.js         Express app setup
+│   ├── config/        Database, Stripe and Node compatibility
+│   ├── middleware/    Login, admin and error handling
+│   ├── routes/        URLs and who can access them
+│   ├── controllers/   The logic for each route
+│   └── utils/         Shared helpers
+├── Socket/app.js      Real-time chat server
+└── render.yaml        Render deployment settings
+```
+
+To add an endpoint, write its function in `controllers/` and add its URL in the matching file in `routes/`. New route files also need a line in `routes/index.js`.
 
 ## Login and roles
 
@@ -81,7 +99,7 @@ Set the first admin directly in MongoDB. Admins can then manage other roles from
 
 ## API reference
 
-**Access:** Public = no login, User = login token, Admin = login token from an admin, Firebase = Firebase ID token.
+**Access:** Public = no login, User = login token, Admin = login token from an admin, Firebase = Firebase ID token, Self = login token, own data only.
 
 ### Users and roles
 
@@ -91,8 +109,9 @@ Set the first admin directly in MongoDB. Admins can then manage other roles from
 | GET | `/user/:email` | Public | Get a user |
 | GET | `/single/user/:email` | User | Get a user |
 | GET | `/all-users` | User | List users |
-| PATCH | `/profile/update/:email` | User | Update a profile |
-| PATCH | `/user/image/:email` | User | Update a profile photo |
+| GET | `/me` | User | Get the logged-in user |
+| PATCH | `/profile/update/:email` | Self | Update name and number |
+| PATCH | `/user/image/:email` | Self | Update a profile photo |
 | GET | `/admin` | Admin | List users, filtered by query such as `?role=admin` |
 | GET | `/admin/:email` | User | Check if a user is an admin |
 | PUT | `/users/admin/:email` | Admin | Make a user an admin |
@@ -146,18 +165,19 @@ Set the first admin directly in MongoDB. Admins can then manage other roles from
 
 | Method | Route | Access | Description |
 |---|---|---|---|
-| GET | `/admin/chat/:id` | Public | List a user's chats |
-| GET | `/admin/chat/find/:firstId/:secondId` | Public | Find the chat between two users |
-| POST | `/admin/chat` | Public | Start a chat |
-| GET | `/message/:chatId` | Public | List messages in a chat |
-| POST | `/message` | Public | Save a message |
-| GET | `/conversationuser/:id` | Public | Get a chat participant |
+| GET | `/admin/chat/:id` | Self | List a user's chats |
+| GET | `/admin/chat/find/:firstId/:secondId` | Self | Find the chat between two users |
+| POST | `/admin/chat` | User | Start a chat |
+| GET | `/message/:chatId` | Self | List messages in a chat |
+| POST | `/message` | Self | Save a message |
+| GET | `/conversationuser/:id` | User | Get a chat participant's name and photo |
 
 ## Socket events
 
+Connect with the login token: `io(url, { auth: { token } })`. Messages are delivered only to members of the chat.
+
 | Event | Direction | Description |
 |---|---|---|
-| `new-user-add` | Client to server | Mark a user as online |
 | `get-users` | Server to client | Updated list of online users |
 | `send-message` | Client to server | Send a message |
 | `recived-message` | Server to client | Receive a message |
